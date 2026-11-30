@@ -57,6 +57,16 @@ required = _RequiredParameter()
 
 
 def _use_grad_for_differentiable(func: Callable[_P, _T]) -> Callable[_P, _T]:
+    if not hasattr(torch._C, "_dynamo"):
+
+        @functools.wraps(func)
+        def eager_step(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+            self = cast(Optimizer, args[0])
+            with torch.set_grad_enabled(self.defaults["differentiable"]):
+                return func(*args, **kwargs)
+
+        return eager_step
+
     def _use_grad(*args: _P.args, **kwargs: _P.kwargs) -> _T:
         import torch._dynamo
 

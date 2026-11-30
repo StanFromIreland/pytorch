@@ -18,7 +18,15 @@ extern "C" {
 
 static inline int PyCode_GetNCellvars(PyCodeObject* code) {
 // gh-26364 added co_ncellvars to Python 3.11.0rc1
-#if IS_PYTHON_3_11_PLUS
+#if defined(PYPY_VERSION) && IS_PYTHON_3_12_PLUS
+  PyObject* cells = PyCode_GetCellvars(code);
+  if (cells == NULL) {
+    return -1;
+  }
+  int count = (int)PyTuple_GET_SIZE(cells);
+  Py_DECREF(cells);
+  return count;
+#elif IS_PYTHON_3_11_PLUS
   return code->co_ncellvars;
 #else
   return PyTuple_GET_SIZE(code->co_cellvars);
@@ -28,7 +36,7 @@ static inline int PyCode_GetNCellvars(PyCodeObject* code) {
 static inline int PyCode_GetNFreevars(PyCodeObject* code) {
 // gh-26364 added co_nfreevars to Python 3.11.0rc1
 #if IS_PYTHON_3_11_PLUS
-  return code->co_nfreevars;
+  return (int)PyCode_GetNumFree(code);
 #else
   return PyTuple_GET_SIZE(code->co_freevars);
 #endif

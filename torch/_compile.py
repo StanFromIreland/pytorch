@@ -8,6 +8,8 @@ from collections.abc import Callable
 from typing import overload, TypeVar
 from typing_extensions import ParamSpec
 
+from torch import _C
+
 
 _T = TypeVar("_T")
 _P = ParamSpec("_P")
@@ -38,6 +40,8 @@ def _disable_dynamo(
     the invocation of the decorated function.
     """
     if fn is not None:
+        if not hasattr(_C, "_dynamo"):
+            return fn
 
         @functools.wraps(fn)
         def inner(*args: _P.args, **kwargs: _P.kwargs) -> _T:

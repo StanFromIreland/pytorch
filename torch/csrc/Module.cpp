@@ -458,15 +458,38 @@ static PyObject* THPModule_addDocStr(PyObject* _unused, PyObject* args) {
     doc_str = all_docs.back().c_str();
   }
 
+  PyMethodDef* function = nullptr;
   if (Py_TYPE(obj) == &PyCFunction_Type) {
-    PyCFunctionObject* f = reinterpret_cast<PyCFunctionObject*>(obj);
-    if (f->m_ml->ml_doc) {
+    function = reinterpret_cast<PyCFunctionObject*>(obj)->m_ml;
+  }
+#ifdef PYPY_VERSION
+  else if (strcmp(Py_TYPE(obj)->tp_name, "builtin method") == 0) {
+    // PyPy represents bound C class methods with a separate wrapper.
+    THPObjectPtr owner(PyObject_GetAttrString(obj, "__self__"));
+    THPObjectPtr name(PyObject_GetAttrString(obj, "__name__"));
+    if (!owner || !name) {
+      return nullptr;
+    }
+    if (PyType_Check(owner.get())) {
+      auto* type = reinterpret_cast<PyTypeObject*>(owner.get());
+      for (auto* m = type->tp_methods; m && m->ml_name; ++m) {
+        if ((m->ml_flags & METH_CLASS) &&
+            PyUnicode_CompareWithASCIIString(name.get(), m->ml_name) == 0) {
+          function = m;
+          break;
+        }
+      }
+    }
+  }
+#endif
+  if (function) {
+    if (function->ml_doc) {
       return PyErr_Format(
           PyExc_RuntimeError,
           "function '%s' already has a docstring",
-          f->m_ml->ml_name);
+          function->ml_name);
     }
-    f->m_ml->ml_doc = doc_str;
+    function->ml_doc = doc_str;
   } else if (strcmp(Py_TYPE(obj)->tp_name, "method_descriptor") == 0) {
     PyMethodDescrObject* m = reinterpret_cast<PyMethodDescrObject*>(obj);
     if (m->d_method->ml_doc) {
@@ -2594,7 +2617,9 @@ PyObject* initModule() {
   torch::jit::initJITBindings(module);
   torch::monitor::initMonitorBindings(module);
   torch::impl::dispatch::initDispatchBindings(module);
+#ifndef PYPY_VERSION
   torch::dynamo::initDynamoBindings(module);
+#endif
   torch::functorch::impl::initFuncTorchBindings(module);
   torch::throughput_benchmark::initThroughputBenchmarkBindings(module);
   torch::autograd::initReturnTypes(module);

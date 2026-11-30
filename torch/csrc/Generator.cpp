@@ -427,6 +427,19 @@ static PyMethodDef THPGenerator_moduleMethods[] = {
     {nullptr, nullptr, 0, nullptr}};
 
 bool THPGenerator_init(PyObject* module) {
+#ifdef PYPY_VERSION
+  // PyPy reads the metaclass when it first materializes the static type.
+  THPObjectPtr base(PyImport_ImportModule("torch._custom_class_base"));
+  if (!base) {
+    return false;
+  }
+  THPObjectPtr metaclass(PyObject_GetAttrString(base.get(), "CustomClassBaseMeta"));
+  if (!metaclass) {
+    return false;
+  }
+  Py_SET_TYPE(&THPGeneratorType, reinterpret_cast<PyTypeObject*>(metaclass.release()));
+  generatorMetaclassSet = true;
+#endif
   THPGeneratorClass = reinterpret_cast<PyObject*>(&THPGeneratorType);
   if (PyModule_AddType(module, &THPGeneratorType) < 0)
     return false;

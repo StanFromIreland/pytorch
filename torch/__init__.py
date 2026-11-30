@@ -1970,9 +1970,10 @@ def use_deterministic_algorithms(
         ...
         RuntimeError: avg_pool3d_backward_cuda does not have a deterministic implementation...
     """
-    import torch._inductor.config as inductor_config
+    if hasattr(_C, "_dynamo"):
+        import torch._inductor.config as inductor_config
 
-    inductor_config.deterministic = mode
+        inductor_config.deterministic = mode
     _C._set_deterministic_algorithms(mode, warn_only=warn_only)
 
 
@@ -3257,6 +3258,8 @@ def compile(
     import sysconfig
 
     _C._log_api_usage_once("torch.compile")
+    if not hasattr(_C, "_dynamo"):
+        raise RuntimeError("torch.compile requires a build with TorchDynamo support")
     if sys.version_info >= (3, 16):
         raise RuntimeError("torch.compile is not supported on Python 3.16+")
     elif sysconfig.get_config_var("Py_GIL_DISABLED") == 1 and sys.version_info < (

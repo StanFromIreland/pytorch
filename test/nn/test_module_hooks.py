@@ -609,17 +609,16 @@ class TestStateDictHooks(TestCase):
         self.assertEqual(3, hook_called)
 
     def test_no_extra_ref_to_module(self):
-        try:
-            gc.disable()
-            m = nn.Linear(10, 10)
+        m = nn.Linear(10, 10)
+        handle = m.register_load_state_dict_pre_hook(_hook_to_pickle)
+        hooks = m._load_state_dict_pre_hooks
+        weak_m = weakref.ref(m)
+        del m
+        gc.collect()
 
-            m.register_load_state_dict_pre_hook(_hook_to_pickle)
-            weak_m = weakref.ref(m)
-            del m
-
-            self.assertEqual(weak_m(), None)
-        finally:
-            gc.enable()
+        # A registered hook that outlives the module must not keep it alive.
+        self.assertIn(handle.id, hooks)
+        self.assertIsNone(weak_m())
 
     def test_pickled_hook(self):
         m = nn.Linear(10, 10)

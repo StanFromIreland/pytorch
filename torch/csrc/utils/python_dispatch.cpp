@@ -24,7 +24,9 @@
 
 #include <c10/util/Synchronized.h>
 #include <c10/util/flat_hash_map.h>
+#ifndef PYPY_VERSION
 #include <torch/csrc/inductor/aoti_eager/kernel_holder.h>
+#endif
 #include <torch/csrc/utils/python_raii.h>
 
 #include <c10/util/irange.h>
@@ -824,6 +826,7 @@ void initDispatchBindings(PyObject* module) {
           py::arg("name"),
           py::arg("dispatch") = "",
           py::arg("debug") = "impl_t_t")
+#ifndef PYPY_VERSION
       .def(
           "impl_with_aoti_compile",
           [](const py::object& self,
@@ -850,6 +853,7 @@ void initDispatchBindings(PyObject* module) {
           py::arg("ns"),
           py::arg("op_name_with_overload"),
           py::arg("dispatch"))
+#endif
       .def(
           "impl",
           [](const py::object& self,

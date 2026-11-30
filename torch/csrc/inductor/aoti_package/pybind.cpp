@@ -30,7 +30,7 @@ class AOTIModelPackageLoaderPybind : public AOTIModelPackageLoader {
   py::list boxed_run(py::list& inputs, void* stream_handle = nullptr) {
     std::vector<at::Tensor> input_tensors;
     input_tensors.reserve(inputs.size());
-    for (auto& item : inputs) {
+    for (const auto& item : inputs) {
       input_tensors.emplace_back(py::cast<at::Tensor>(item));
     }
     // Explicitly clear the passed-in Python list

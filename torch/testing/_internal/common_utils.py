@@ -1764,8 +1764,17 @@ def _run_tests(argv=None):
 
 
 
+_HAS_DYNAMO = hasattr(torch._C, "_dynamo")
+
+
+def _nested_graph_breaks():
+    if _HAS_DYNAMO:
+        return torch._dynamo.config.patch(nested_graph_breaks=True)
+    return contextlib.nullcontext()
+
+
 def run_tests(argv=None):
-    with torch._dynamo.config.patch(nested_graph_breaks=True):
+    with _nested_graph_breaks():
         return _run_tests(argv)
 
 
@@ -4463,15 +4472,13 @@ class TestCase(expecttest.TestCase):
             # autograd state, so do it here instead.
             self._reset_dynamo_if_imported()
 
-        torch.compiler.set_stance("default")
-
-        # TODO: Remove this; this is grandfathered in because we suppressed errors
-        # on test suite previously
-        # When strict mode is False, suppress_errors is True
-        if compiled:
-            suppress_errors = not strict_mode
+        if _HAS_DYNAMO:
+            torch.compiler.set_stance("default")
+            config = torch._dynamo.config
+            suppress_errors = not strict_mode if compiled else config.suppress_errors
+            patch_errors = unittest.mock.patch.object(config, "suppress_errors", suppress_errors)
         else:
-            suppress_errors = torch._dynamo.config.suppress_errors
+            patch_errors = contextlib.nullcontext()
 
         maybe_disable_size_asserts = (
             torch._inductor.config.patch(size_asserts=False)
@@ -4479,7 +4486,7 @@ class TestCase(expecttest.TestCase):
             else contextlib.nullcontext()
         )
 
-        with unittest.mock.patch("torch._dynamo.config.suppress_errors", suppress_errors), maybe_disable_size_asserts:
+        with patch_errors, maybe_disable_size_asserts:
             if TEST_WITH_AOT_EAGER:
                 super_run = self.compile_fn(super_run, "aot_eager_decomp_partition", nopython)
             elif TEST_WITH_TORCHDYNAMO or TEST_WITH_TORCHINDUCTOR:
@@ -4549,7 +4556,7 @@ class TestCase(expecttest.TestCase):
 
         if strict_mode or should_reset_dynamo:
             torch._dynamo.reset()
-        elif torch._dynamo.config.compiled_autograd:
+        elif _HAS_DYNAMO and torch._dynamo.config.compiled_autograd:
             torch._dynamo.compiled_autograd.reset()
         else:
             self._reset_dynamo_if_imported()
@@ -4576,9 +4583,7 @@ class TestCase(expecttest.TestCase):
 
     def run(self, result=None):
         with contextlib.ExitStack() as stack:
-            stack.enter_context(
-                torch._dynamo.config.patch(nested_graph_breaks=True)
-            )
+            stack.enter_context(_nested_graph_breaks())
             if TEST_WITH_CROSSREF:
                 stack.enter_context(CrossRefMode())
             self._run_custom(

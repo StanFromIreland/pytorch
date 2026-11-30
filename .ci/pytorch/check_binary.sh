@@ -48,21 +48,8 @@ if [[ "$PACKAGE_TYPE" == libtorch ]]; then
   # NOTE: Only $PWD works on both CentOS and Ubuntu
   export install_root="$PWD"
 else
-
-  if [[ $DESIRED_PYTHON =~ ^cp([0-9])([0-9][0-9])(-cp[0-9]+)?t?$ ]]; then
-    # Handle inputs like cp310-cp310 or cp310-cp310t
-    py_dot="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
-  elif [[ $DESIRED_PYTHON =~ ([0-9].[0-9]+)t ]]; then
-    # For python that is maj.mint keep original version
-    py_dot="$DESIRED_PYTHON"
-  elif [[ $DESIRED_PYTHON =~ ([0-9].[0-9]+) ]];  then
-    # Strip everything but major.minor from DESIRED_PYTHON version
-    py_dot="${BASH_REMATCH[0]}"
-  else
-    echo "Unexpected ${DESIRED_PYTHON} format"
-    exit 1
-  fi
-  export install_root="$(dirname $(which python))/../lib/python${py_dot}/site-packages/torch/"
+  install_root=$(python -Ic 'import sysconfig; print(sysconfig.get_path("platlib"))')/torch
+  export install_root
 fi
 
 ###############################################################################

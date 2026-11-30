@@ -228,7 +228,7 @@ void initONNXBindings(PyObject* module) {
             if (::torch::jit::onnx::is_log_enabled()) {
               auto& out = ::torch::jit::onnx::_get_log_output_stream();
               for (auto arg : args) {
-                out << ::c10::str(arg);
+                out << py::handle(arg);
               }
               out << '\n';
             }

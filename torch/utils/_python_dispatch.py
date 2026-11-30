@@ -20,7 +20,13 @@ from torch._C import (
     _push_on_torch_dispatch_stack,
     DispatchKey,
 )
-from torch._C._dynamo.guards import set_is_in_mode_without_ignore_compile_internals
+
+if hasattr(torch._C, "_dynamo"):
+    from torch._C._dynamo.guards import set_is_in_mode_without_ignore_compile_internals
+else:
+
+    def set_is_in_mode_without_ignore_compile_internals(value: bool) -> None:
+        pass
 
 
 if TYPE_CHECKING:

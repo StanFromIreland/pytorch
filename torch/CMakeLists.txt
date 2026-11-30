@@ -37,6 +37,10 @@ set(TORCH_PYTHON_SRCS
     ${GENERATED_CXX_PYTHON}
     )
 append_filelist("libtorch_python_core_sources" TORCH_PYTHON_SRCS)
+if(Python_INTERPRETER_ID STREQUAL "PyPy")
+  # These bindings read CPython interpreter frames directly.
+  list(FILTER TORCH_PYTHON_SRCS EXCLUDE REGEX "/(dynamo/|inductor/aoti_eager/|autograd/profiler_python\\.cpp$)")
+endif()
 
 # NB: This has to match the condition under which the JIT test directory
 #     is included (at the time of writing that's in caffe2/CMakeLists.txt).
@@ -255,7 +259,7 @@ add_custom_command(
     "${TORCH_SRC_DIR}/utils/data/datapipes/datapipe.pyi"
     COMMAND
     ${CMAKE_COMMAND} -E env --modify PYTHONPATH=path_list_prepend:"${TORCH_ROOT}" --
-    "${Python_EXECUTABLE}" ${TORCH_SRC_DIR}/utils/data/datapipes/gen_pyi.py
+    "${Python_EXECUTABLE}" -P ${TORCH_SRC_DIR}/utils/data/datapipes/gen_pyi.py
     DEPENDS
     "${TORCH_SRC_DIR}/utils/data/datapipes/datapipe.pyi.in"
     ${datapipe_files}

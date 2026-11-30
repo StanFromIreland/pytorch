@@ -4,6 +4,7 @@
 
 #include <ATen/LegacyBatchedTensorImpl.h>
 #include <ATen/LegacyVmapMode.h>
+#include <c10/util/ScopeExit.h>
 #include <c10/util/irange.h>
 #include <pybind11/pybind11.h>
 #include <torch/csrc/THP.h>
@@ -71,7 +72,15 @@ void PythonEngine::thread_init(
   // pybind11::gil_scoped_acquire calls inside thread_main acquire the GIL
   // without having to create a new PyThreadState each time.
   auto gil = std::make_unique<pybind11::gil_scoped_acquire>();
-  pybind11::gil_scoped_release no_gil;
+  PyThreadState* state = PyEval_SaveThread();
+  auto restore = c10::make_scope_exit([&] {
+    if (Py_IsInitialized()) {
+      PyEval_RestoreThread(state);
+    } else {
+      // Shutdown may already have destroyed the worker's thread state.
+      operator delete(gil.release());
+    }
+  });
   Engine::thread_init(device, ready_queue, false);
 
   if (should_increment) {
@@ -79,16 +88,6 @@ void PythonEngine::thread_init(
     decrement_non_reentrant_thread_count();
   }
 
-  // Do not call PyEval_RestoreThread, PyThreadState_[Clear|DeleteCurrent] if
-  // runtime is finalizing
-  if (!Py_IsInitialized()) {
-    no_gil.disarm();
-    // TODO: call disarm once PyThreadState_Clear can safely be called from
-    // finalize NOTE: deploy.cpp calls `PyInterpreterState_Delete` to destruct
-    // PyThreadState, so avoid use-after-free here.
-    auto ptr = gil.release();
-    operator delete(ptr);
-  }
 }
 
 void PythonEngine::thread_on_exception(

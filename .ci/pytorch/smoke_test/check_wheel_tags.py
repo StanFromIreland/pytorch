@@ -10,6 +10,7 @@ import platform
 import re
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import zipfile
 from pathlib import Path
@@ -68,17 +69,20 @@ def check_wheel_platform_tag() -> None:
         target_os = "linux-aarch64"
     elif target_os in ("win32", "windows") and platform.machine().lower() == "arm64":
         target_os = "windows-arm64"
-    expected_python = f"cp{sys.version_info.major}{sys.version_info.minor}"
-    import sysconfig
-
-    abiflags = getattr(sys, "abiflags", "")
-    if not abiflags and (
-        os.getenv("MATRIX_PYTHON_VERSION", "").endswith("t")
-        or bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
-        or not getattr(sys, "_is_gil_enabled", lambda: True)()
-    ):
-        abiflags = "t"
-    expected_abi = f"cp{sys.version_info.major}{sys.version_info.minor}{abiflags}"
+    version = f"{sys.version_info.major}{sys.version_info.minor}"
+    if sys.implementation.name == "pypy":
+        expected_python = f"pp{version}"
+        expected_abi = "_".join(sysconfig.get_config_var("SOABI").split("-")[:2])
+    else:
+        expected_python = f"cp{version}"
+        abiflags = getattr(sys, "abiflags", "")
+        if not abiflags and (
+            os.getenv("MATRIX_PYTHON_VERSION", "").endswith("t")
+            or bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+            or not getattr(sys, "_is_gil_enabled", lambda: True)()
+        ):
+            abiflags = "t"
+        expected_abi = expected_python + abiflags
     print(f"Expected ABI tag: {expected_abi}")
 
     platform_pattern = EXPECTED_PLATFORM_TAGS.get(target_os)

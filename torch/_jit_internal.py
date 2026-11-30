@@ -595,7 +595,7 @@ def createResolutionCallbackForClassMethods(cls: type) -> Callable[[str], Any]:
         fn
         for fn in fns
         if not inspect.isbuiltin(fn)
-        and hasattr(fn, "__globals__")
+        and getattr(fn, "__globals__", None) is not None
         and fn.__name__ != "__annotate__"
     ]
     captures = {}

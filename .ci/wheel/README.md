@@ -45,10 +45,16 @@ A shell orchestrator drives them and threads environment forward through an
 | Platform | Entry point | Topology | Repair |
 |----------|-------------|----------|--------|
 | Linux   | `linux/build_all.sh` -> `linux/build.sh` | one runner loops over `DESIRED_PYTHONS`; `libtorch_cpu` is reused across Pythons via `SKIP_SETUP_CLEAN` | patchelf |
+| Linux x86_64 PyPy 3.12 | [PyPy wheel workflow](../../.github/workflows/_pypy-wheel.yml) | build and test in separate PyPy environments on one runner | patchelf |
 | macOS   | `mac/build_all_macos_wheels.sh` -> `mac/build.sh` | one runner loops (`uv python install`), a venv per Python | delocate |
 | Windows | `.ci/pytorch/binary_windows_build.sh` (**outside this tree**) | CI matrix -- one Python per job, no loop | none |
 
 `build.sh` also routes on `GPU_ARCH_TYPE` (cpu / cuda / rocm / xpu).
+
+The PyPy wheel targets CPU eager execution and uses the `pp312-pypy312_pp80`
+ABI. The PR job and the nightly/release workflow test the installed wheel
+with NumPy, MKL/LAPACK and upstream eager tests. Dynamo (`torch.compile`),
+distributed training and the Kineto profiler are currently unavailable on this build.
 
 ## Shared code -- `_common.py`
 

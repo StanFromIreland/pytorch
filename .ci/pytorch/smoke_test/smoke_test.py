@@ -16,7 +16,6 @@ from tempfile import NamedTemporaryFile
 from check_wheel_tags import check_mac_wheel_minos, check_wheel_platform_tag
 
 import torch
-import torch._dynamo
 import torch.nn as nn
 import torch.nn.functional as F
 
@@ -775,6 +774,8 @@ def test_sdpa(device="cpu", dtype=torch.float16) -> None:
 
 
 def smoke_test_compile(device: str = "cpu") -> None:
+    import torch._dynamo
+
     supported_dtypes = [torch.float16, torch.float32, torch.float64]
     # Intel client GPUs (e.g. Arc) have no native fp64.
     if device == "xpu" and not torch.xpu.get_device_properties().has_fp64:

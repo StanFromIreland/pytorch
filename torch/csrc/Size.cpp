@@ -204,7 +204,7 @@ static PySequenceMethods THPSize_as_sequence = {
     nullptr, /* sq_length */
     &THPSize_concat, /* sq_concat */
     wrap_tuple_fn<decltype(&sq_repeat), &sq_repeat>,
-    nullptr, /* sq_item */
+    PyTuple_Type.tp_as_sequence->sq_item, /* sq_item */
     nullptr, /* sq_slice */
     nullptr, /* sq_ass_item */
     nullptr, /* sq_ass_slice */

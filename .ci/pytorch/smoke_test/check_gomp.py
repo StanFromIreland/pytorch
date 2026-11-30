@@ -1,6 +1,6 @@
 import ctypes
 import os
-import sys
+import sysconfig
 from pathlib import Path
 
 
@@ -16,33 +16,10 @@ def get_gomp_thread():
 
     Notes:
         - The function assumes the default path for `libgomp.so.1` on AlmaLinux OS.
-        - The path to `libtorch_cpu.so` is constructed based on the Python executable's
-          installation directory.
         - This function is specific to environments where PyTorch and OpenMP are used
           together and may require adjustments for other setups.
     """
-    python_path = Path(sys.executable).resolve()
-    python_prefix = (
-        python_path.parent.parent
-    )  # Typically goes to the Python installation root
-
-    # Get the additional ABI flags (if any); it may be an empty string.
-    abiflags = getattr(sys, "abiflags", "")
-
-    # Construct the Python directory name correctly (e.g., "python3.14t").
-    python_version = (
-        f"python{sys.version_info.major}.{sys.version_info.minor}{abiflags}"
-    )
-
-    libtorch_cpu_path = (
-        python_prefix
-        / "lib"
-        / python_version
-        / "site-packages"
-        / "torch"
-        / "lib"
-        / "libtorch_cpu.so"
-    )
+    libtorch_cpu_path = Path(sysconfig.get_path("platlib")) / "torch/lib/libtorch_cpu.so"
 
     # use the default gomp path of AlmaLinux OS
     libgomp_path = "/usr/lib64/libgomp.so.1"

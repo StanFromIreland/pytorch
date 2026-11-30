@@ -1,0 +1,123 @@
+# Owner(s): ["oncall: releng"]
+name: PyPy 3.12 CPU wheel
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      image:
+        type: string
+        default: pytorch/manylinux2_28-builder:cpu
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: ${{ inputs.runner }}
+    container:
+      image: ${{ inputs.image }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTORCH_ROOT: ${{ github.workspace }}
+      PACKAGE_TYPE: manywheel
+      DESIRED_CUDA: cpu
+      GPU_ARCH_TYPE: cpu
+      DESIRED_PYTHON: pp312-pypy312_pp80
+      BINARY_ENV_FILE: /tmp/pytorch-binary-env
+    steps:
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: ${{ github.ref_type != 'tag' && 2 || 0 }}
+          fetch-tags: ${{ github.ref_type == 'tag' }}
+          submodules: recursive
+          show-progress: false
+      - name: Install PyPy 3.12
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=pypy3.12-v8.0.1-linux64.tar.gz
+          curl --fail --location --retry 3 "https://downloads.python.org/pypy/$archive" -o "$archive"
+          echo "aeed27797777296d9c94e53bdfa608804696dbd4ff9f2213003cce064ee46ef8  $archive" | sha256sum --check
+          tar -xzf "$archive"
+          "./${archive%.tar.gz}/bin/pypy3" -m venv pypy-build
+          "./${archive%.tar.gz}/bin/pypy3" -m venv pypy-test
+      - name: Build and repair the wheel
+        env:
+          BUILD_TEST: "0"
+          USE_CUDA: "0"
+          USE_DISTRIBUTED: "0"
+          USE_KINETO: "0"
+          USE_STATIC_MKL: "1"
+          BLAS: MKL
+        run: |
+          source "$RUNNER_TEMP/pypy-build/bin/activate"
+          bash .ci/pytorch/binary_populate_env.sh
+          source "$BINARY_ENV_FILE"
+          # NumPy 2.0's vendored Meson imports stdlib distutils when probing PyPy 3.12.
+          python -m pip install 'setuptools>=77,<82' Cython==3.0.12 meson-python ninja
+          mkdir "$RUNNER_TEMP/numpy-build"
+          setuptools_dir=$(python -c 'from pathlib import Path; import setuptools; print(Path(setuptools.__file__).parent)')
+          ln -s "$setuptools_dir/_distutils" "$RUNNER_TEMP/numpy-build/distutils"
+          PYTHONPATH="$RUNNER_TEMP/numpy-build:$setuptools_dir/_vendor" python -m pip wheel --no-build-isolation --no-deps \
+            numpy==2.0.2 -C "compile-args=-j$MAX_JOBS" -w "$RUNNER_TEMP/numpy"
+          python -m pip install "$RUNNER_TEMP"/numpy/*.whl -r requirements-build.txt build auditwheel==6.4.2
+          python .ci/wheel/linux/build_wheel.py "$RUNNER_TEMP/raw"
+          python .ci/wheel/linux/repair_wheel.py "$RUNNER_TEMP/raw" "$RUNNER_TEMP/dist"
+      - name: Install the wheel and run binary checks
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTORCH_FINAL_PACKAGE_DIR: ${{ runner.temp }}/dist
+        run: |
+          source pypy-test/bin/activate
+          wheel=(dist/torch-*-"$DESIRED_PYTHON"-manylinux_2_28_x86_64.whl)
+          python "$PYTORCH_ROOT/.ci/pytorch/check_wheel_soabi.py" "${wheel[@]}"
+          python -m pip install "${wheel[@]}" numpy/*.whl cffi expecttest hypothesis psutil pytest
+          python -m pip check
+          python -I - <<'PY'
+          import numpy as np
+          import torch
+
+          values = np.arange(4, dtype=np.float32)
+          tensor = torch.from_numpy(values)
+          tensor.add_(1)
+          np.testing.assert_array_equal(values, [1, 2, 3, 4])
+          torch.testing.assert_close(tensor.to_mkldnn().to_dense(), tensor)
+          PY
+          bash "$PYTORCH_ROOT/.ci/pytorch/check_binary.sh"
+          python "$PYTORCH_ROOT/.ci/pytorch/smoke_test/smoke_test.py" --package torchonly --torch-compile-check disabled
+          python "$PYTORCH_ROOT/.ci/pytorch/smoke_test/check_gomp.py"
+      - name: Run eager CPU tests against the installed wheel
+        id: eager
+        working-directory: ${{ runner.temp }}
+        env:
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          PYTORCH_TESTING_DEVICE_ONLY_FOR: cpu
+        run: |
+          source pypy-test/bin/activate
+          status=0
+          for suite in test_complex test_view_ops test_shape_ops test_type_promotion test_tensor_iterator \
+                test_autograd_fallback test_fx_passes nn/test_dropout nn/test_module_hooks nn/test_pruning \
+                distributions/test_constraints distributions/test_transforms; do
+            python -Es "$PYTORCH_ROOT/test/$suite.py" --use-pytest --save-xml "$RUNNER_TEMP/test-reports" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4.4.0
+        if: ${{ !cancelled() && steps.eager.outcome != 'skipped' }}
+        with:
+          name: pp312-cpu-test-reports
+          path: ${{ runner.temp }}/test-reports/**/*.xml
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4.4.0
+        with:
+          name: manywheel-pp312-cpu
+          path: ${{ runner.temp }}/dist/*.whl
+          if-no-files-found: error

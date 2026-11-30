@@ -66,6 +66,14 @@ jobs:
       curr_branch: ${{ github.head_ref || github.ref_name }}
       check_experiments: lf
 
+  linux-pypy3_12-cpu:
+    name: linux-pypy3.12-cpu
+    needs: [get-label-type, job-filter]
+    if: ${{ needs.job-filter.outputs.jobs == '' || contains(needs.job-filter.outputs.jobs, ' linux-pypy3.12-cpu ') }}
+    uses: ./.github/workflows/_pypy-wheel.yml
+    with:
+      runner: ${{ needs.get-label-type.outputs.label-type }}l-x86iavx512-48-384
+
   # ╠══════════════════════════════════════════════════════════════════════╣
   # ║ linux-jammy-py3.11-gcc11 (build + test)                              ║
   # ╠══════════════════════════════════════════════════════════════════════╣

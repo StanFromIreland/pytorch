@@ -1,4 +1,5 @@
 from collections import OrderedDict
+from types import GetSetDescriptorType
 from typing import Any
 
 import torch
@@ -185,9 +186,11 @@ class UninitializedTensorMixin:
 
     @classmethod
     def __torch_function__(cls, func, types, args=(), kwargs=None):
-        # method-wrapper is to detect access to Tensor properties that are
-        # wrapped in descriptors
-        if func in cls._allowed_methods or func.__class__.__name__ == "method-wrapper":
+        if (
+            func in cls._allowed_methods
+            or func.__class__.__name__ == "method-wrapper"
+            or isinstance(getattr(func, "__self__", None), GetSetDescriptorType)
+        ):
             if kwargs is None:
                 kwargs = {}
             # pyrefly: ignore [missing-attribute]

@@ -759,7 +759,9 @@ PyObject* THPAutograd_initExtension(PyObject* _unused, PyObject* unused) {
       py::arg("is_output"),
       py::arg("is_inplace_on_view") = false);
 
+#ifndef PYPY_VERSION
   torch::autograd::profiler::python_tracer::init();
+#endif
   Py_RETURN_TRUE;
 }
 

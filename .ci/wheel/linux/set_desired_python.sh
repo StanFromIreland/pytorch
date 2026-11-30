@@ -10,7 +10,12 @@ fi
 # expect. The binary CI jobs pass in python versions like this; they also only
 # ever pass one python version, so we assume that DESIRED_PYTHON is not a list
 # in this case
-if [[ -n "$DESIRED_PYTHON" && $DESIRED_PYTHON =~ ([0-9].[0-9]+)t ]]; then
+if [[ $DESIRED_PYTHON == pp[0-9]*-pypy* ]]; then
+    if [[ ! -x "/opt/python/$DESIRED_PYTHON/bin/python3" ]]; then
+        echo "Missing PyPy interpreter at /opt/python/$DESIRED_PYTHON" >&2
+        exit 1
+    fi
+elif [[ -n "$DESIRED_PYTHON" && $DESIRED_PYTHON =~ ([0-9].[0-9]+)t ]]; then
     python_digits="$(echo $DESIRED_PYTHON | tr -cd [:digit:])"
     py_majmin="${DESIRED_PYTHON}"
     DESIRED_PYTHON="cp${python_digits}-cp${python_digits}t"

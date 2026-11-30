@@ -133,9 +133,12 @@ def check_wheel(wheel: str) -> bool:
             "CMAKE_CROSSCOMPILING block in cmake/Dependencies.cmake."
         )
 
-    # cp312 -> cpython-312, cp313t -> cpython-313t; abi3 is left alone.
-    accepted = [re.sub(r"^cp(?=\d)", "cpython-", a) for a in abi_tag.split(".")]
-    if not any(abi.startswith(a) for a in accepted):
+    # cp312 -> cpython-312, pypy312_pp80 -> pypy312-pp80.
+    accepted = [
+        re.sub(r"^cp(?=\d)", "cpython-", a).replace("_", "-")
+        for a in abi_tag.split(".")
+    ]
+    if not any(abi == a or abi.startswith(a + "-") for a in accepted):
         raise CheckFailed(
             f"{wheel}: {member} carries ABI tag '{abi}', but the wheel declares "
             f"'{abi_tag}', so one of {accepted} was expected."

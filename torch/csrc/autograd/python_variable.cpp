@@ -2056,7 +2056,7 @@ static constexpr const char compute_global_tensor_info_doc[] =
 
 static PyObject* DTensor_compute_global_tensor_info(
     PyObject* self,
-    PyObject* const* args,
+    auto* args,
     Py_ssize_t nargs) {
   HANDLE_TH_ERRORS
   TORCH_CHECK_VALUE(
@@ -3244,16 +3244,6 @@ static PyObject* THPVariable_is_meta(THPVariable* self, void* unused) {
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject* THPVariable_is_complex(THPVariable* self, void* unused) {
-  HANDLE_TH_ERRORS
-  if (has_torch_function((PyObject*)self)) {
-    return handle_torch_function_getter(self, "is_complex");
-  }
-  auto& self_ = THPVariable_Unpack(self);
-  return torch::autograd::utils::wrap(self_.is_complex());
-  END_HANDLE_TH_ERRORS
-}
-
 static PyObject* THPVariable_is_nested(THPVariable* self, void* unused) {
   HANDLE_TH_ERRORS
   if (has_torch_function((PyObject*)self)) {
@@ -3510,7 +3500,6 @@ static struct PyGetSetDef THPVariable_properties[] = {
     {"is_mps", (getter)THPVariable_is_mps, nullptr, nullptr, nullptr},
     {"is_maia", (getter)THPVariable_is_maia, nullptr, nullptr, nullptr},
     {"is_vulkan", (getter)THPVariable_is_vulkan, nullptr, nullptr, nullptr},
-    {"is_complex", (getter)THPVariable_is_complex, nullptr, nullptr, nullptr},
     {"is_quantized",
      (getter)THPVariable_is_quantized,
      nullptr,

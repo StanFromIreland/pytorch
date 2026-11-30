@@ -1111,7 +1111,9 @@ void fakeFallback(
     c10::DispatchKeySet dispatchKeySet,
     torch::jit::Stack* stack) {
   // Match TorchDispatchMode's recursive __torch_dispatch__ disable boundary.
+#ifndef PYPY_VERSION
   torch::dynamo::DisableDynamoGuard no_dynamo;
+#endif
   const auto& schema = op.schema();
   const auto num_arguments = schema.arguments().size();
   const auto arguments_begin = stack->size() - num_arguments;

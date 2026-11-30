@@ -17,7 +17,6 @@ from typing import Any, ClassVar, TypeVar
 from typing_extensions import override, ParamSpec
 
 import torch
-from torch._inductor.utils import GPU_TYPES
 from torch._utils import _is_privateuse1_backend_available
 from torch.testing._internal.common_cuda import (
     _get_torch_cuda_version,
@@ -1945,6 +1944,8 @@ class skipXPUIf(skipIf):
 # Skips a test on XPU or CUDA if the condition is true.
 class skipGPUIf(skipIf):
     def __init__(self, dep, reason):
+        from torch._inductor.utils import GPU_TYPES
+
         super().__init__(dep, reason, device_type=GPU_TYPES)
 
 

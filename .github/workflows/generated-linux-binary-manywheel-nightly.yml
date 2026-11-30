@@ -282,6 +282,30 @@ jobs:
           echo "image_available=true" >> "${GITHUB_OUTPUT}"
           echo "test_available=false" >> "${GITHUB_OUTPUT}"
 
+  manywheel-pp312-cpu:
+    if: ${{ !failure() && !cancelled() && github.repository_owner == 'pytorch' }}
+    needs: [get-label-type, get-docker-tag]
+    uses: ./.github/workflows/_pypy-wheel.yml
+    with:
+      runner: "${{ needs.get-label-type.outputs.label-type }}${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nightly' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v')) && 'rel-l-x86iavx512-44-340' || 'l-x86iavx512-48-384' }}"
+      image: ${{ needs.get-docker-tag.outputs.docker_registry_host }}pytorch/manylinux2_28-builder:cpu${{ needs.get-docker-tag.outputs.docker_image_suffix }}
+
+  manywheel-pp312-cpu-upload:
+    if: ${{ !cancelled() && needs.manywheel-pp312-cpu.result == 'success' }}
+    needs: manywheel-pp312-cpu
+    uses: ./.github/workflows/_binary-upload.yml
+    with:
+      build_name: manywheel-pp312-cpu
+      PACKAGE_TYPE: manywheel
+      DESIRED_CUDA: cpu
+      GPU_ARCH_TYPE: cpu
+      DESIRED_PYTHON: pp312-pypy312_pp80
+    secrets:
+      github-token: ${{ secrets.GITHUB_TOKEN }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
   manywheel-cpu-build:
     name: manywheel-cpu-build
     if: ${{ !failure() && !cancelled() && github.repository_owner == 'pytorch' }}

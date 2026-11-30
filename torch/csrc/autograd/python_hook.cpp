@@ -47,9 +47,11 @@ namespace {
 // PostHook               ((Tensor, ...),)                (grad_inputs,)
 // TensorPostAccGradHook  None
 //
-// This function returns True if any hook returned non-None value, and False
-// otherwise.
-bool _call_hooks(PyObject* dict, PyObject* args) {
+// Returns whether any hook replaced the first argument.
+bool _call_hooks(
+    PyObject* dict,
+    THPObjectPtr& value,
+    PyObject* grad_outputs = nullptr) {
   // Note: [Extend Hook Lifetime]
   // Hold a reference to hooks till we iterate over them.
   // This is to handle the case when hook calls `handle.remove` inside it
@@ -61,6 +63,7 @@ bool _call_hooks(PyObject* dict, PyObject* args) {
   // Reference: https://github.com/pytorch/pytorch/issues/58354
 
   auto hooks = THPObjectPtr{PyDict_Values(dict)};
+  TORCH_CHECK_PYTHON(hooks);
   bool is_modified = false;
   const auto len = PyList_Size(hooks);
   for (const auto idx : c10::irange(len)) {
@@ -68,21 +71,22 @@ bool _call_hooks(PyObject* dict, PyObject* args) {
     // not accessible by any other thread
     const auto hook = PyList_GetItem(hooks, idx);
 
-    THPObjectPtr res(PyObject_CallObject(hook, args));
+    PyObject* args[] = {value.get(), grad_outputs};
+    THPObjectPtr res(
+        PyObject_Vectorcall(hook, args, grad_outputs ? 2 : 1, nullptr));
     TORCH_CHECK_PYTHON(res);
     if (Py_IsNone(res))
       continue;
 
-    PyObject* args0 = PyTuple_GetItem(args, 0);
-    if (res == args0)
+    if (res.get() == value.get())
       continue;
 
-    if (PyTuple_CheckExact(args0)) {
-      check_result(args0, res, hook);
+    if (PyTuple_CheckExact(value.get())) {
+      check_result(value, res, hook);
     } else {
-      check_single_result(args0, res, hook);
+      check_single_result(value, res, hook);
     }
-    PyTuple_SetItem(args, 0, res.release());
+    value = std::move(res);
 
     is_modified = true;
   }
@@ -112,12 +116,10 @@ auto PyFunctionTensorPreHook::operator()(const variable_list& values)
   pybind11::gil_scoped_acquire gil;
   THPObjectPtr value(THPVariable_Wrap(values.at(value_idx)));
   TORCH_CHECK_PYTHON(value);
-  THPObjectPtr tup(PyTuple_New(1));
-  PyTuple_SET_ITEM(tup.get(), 0, value.release());
-  bool is_tup_modified = _call_hooks(dict, tup.get());
+  bool modified = _call_hooks(dict, value);
   variable_list results(values);
-  if (is_tup_modified) {
-    results[value_idx] = THPVariable_Unpack(PyTuple_GetItem(tup.get(), 0));
+  if (modified) {
+    results[value_idx] = THPVariable_Unpack(value);
   }
   return results;
 }
@@ -139,10 +141,8 @@ auto PyFunctionPreHook::operator()(const variable_list& grad_outputs_)
     -> variable_list {
   pybind11::gil_scoped_acquire gil;
   THPObjectPtr grad_outputs(wrap_variables(grad_outputs_));
-  THPObjectPtr tup(PyTuple_New(1));
-  PyTuple_SET_ITEM(tup.get(), 0, grad_outputs.release());
-  _call_hooks(dict, tup.get());
-  return unwrap_variables(PyTuple_GetItem(tup.get(), 0));
+  _call_hooks(dict, grad_outputs);
+  return unwrap_variables(grad_outputs);
 }
 
 PyFunctionPostHook::PyFunctionPostHook(PyObject* dict) : dict(dict) {
@@ -164,11 +164,8 @@ auto PyFunctionPostHook::operator()(
   pybind11::gil_scoped_acquire gil;
   THPObjectPtr grad_inputs(wrap_variables(_outputs));
   THPObjectPtr grad_outputs(wrap_variables(_inputs));
-  THPObjectPtr tup(PyTuple_New(2));
-  PyTuple_SET_ITEM(tup.get(), 0, grad_inputs.release());
-  PyTuple_SET_ITEM(tup.get(), 1, grad_outputs.release());
-  _call_hooks(dict, tup.get());
-  return unwrap_variables(PyTuple_GetItem(tup.get(), 0));
+  _call_hooks(dict, grad_inputs, grad_outputs);
+  return unwrap_variables(grad_inputs);
 }
 
 void PyFunctionTensorPreHook::compiled_args(CompiledNodeArgs& args) const {
@@ -224,9 +221,9 @@ PyFunctionTensorPostAccGradHooks::~PyFunctionTensorPostAccGradHooks() {
 auto PyFunctionTensorPostAccGradHooks::operator()(const Variable& tensor)
     -> void {
   pybind11::gil_scoped_acquire gil;
-  THPObjectPtr tup(PyTuple_New(1));
-  PyTuple_SET_ITEM(tup.get(), 0, THPVariable_Wrap(tensor));
-  bool returned_none = !_call_hooks(dict, tup.get());
+  THPObjectPtr value(THPVariable_Wrap(tensor));
+  TORCH_CHECK_PYTHON(value);
+  bool returned_none = !_call_hooks(dict, value);
   TORCH_CHECK(
       returned_none, "Tensor post accumulate grad hooks should return None.");
 }
